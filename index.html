@@ -1,0 +1,1370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Visual Calculator & Notation Analyzer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&family=JetBrains+Mono:wght@400;700&display=swap');
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0f172a; /* Slate 900 */
+            color: #e2e8f0;
+        }
+
+        .font-mono {
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #1e293b; 
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #475569; 
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #64748b; 
+        }
+
+        /* Block Animations */
+        @keyframes popIn {
+            0% { transform: scale(0) rotateX(0deg) rotateY(0deg); opacity: 0; }
+            80% { transform: scale(1.1) rotateX(10deg) rotateY(10deg); opacity: 1; }
+            100% { transform: scale(1) rotateX(0deg) rotateY(0deg); opacity: 1; }
+        }
+        
+        @keyframes slideUp {
+            from { transform: translateY(20px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+
+        .block-anim {
+            animation: popIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+        
+        .step-container {
+            animation: slideUp 0.5s ease-out forwards;
+        }
+
+        /* --- 3D CUBE STRUCTURE (Simplified) --- */
+        .cube-wrapper {
+            position: relative;
+            transform-style: preserve-3d;
+            transform-origin: center center;
+            transition: transform 0.3s;
+        }
+
+        .cube {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            transform-style: preserve-3d;
+            transform: rotateX(-20deg) rotateY(45deg); 
+        }
+
+        .face {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            border: 1px solid rgba(0, 0, 0, 0.1);
+            box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.3);
+        }
+
+        /* General Face Positioning - Uses CSS variable --size (the cube's dimension) */
+        .front { transform: rotateY(0deg) translateZ(calc(var(--size) / 2)); }
+        .back { transform: rotateY(180deg) translateZ(calc(var(--size) / 2)); }
+        .right { transform: rotateY(90deg) translateZ(calc(var(--size) / 2)); }
+        .left { transform: rotateY(-90deg) translateZ(calc(var(--size) / 2)); }
+        .top { transform: rotateX(90deg) translateZ(calc(var(--size) / 2)); }
+        .bottom { transform: rotateX(-90deg) translateZ(calc(var(--size) / 2)); }
+
+        /* Block-Specific Dimensions and Colors */
+        
+        .block-unit {
+            --size: 14px;
+            width: var(--size);
+            height: var(--size);
+            --color-front: #4ade80; 
+            --color-top: #86efac; 
+            --color-side: #22c55e; 
+        }
+        .block-unit .face { background-color: var(--color-front); }
+        .block-unit .top { background-color: var(--color-top); }
+        .block-unit .right, .block-unit .left, .block-unit .bottom, .block-unit .back { background-color: var(--color-side); }
+
+
+        .block-ten {
+            --size: 32px;
+            width: var(--size); 
+            height: var(--size);
+            --color-front: #60a5fa; 
+            --color-top: #93c5fd; 
+            --color-side: #2563eb; 
+        }
+        .block-ten .face { background-color: var(--color-front); }
+        .block-ten .top { background-color: var(--color-top); }
+        .block-ten .right, .block-ten .left, .block-ten .bottom, .block-ten .back { background-color: var(--color-side); }
+        
+        .block-ten .face-texture {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            grid-template-rows: repeat(2, 1fr);
+            gap: 1px;
+            padding: 2px;
+        }
+        .block-ten .face-texture > div {
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 1px;
+        }
+
+
+        .block-hundred {
+            --size: 70px;
+            width: var(--size);
+            height: var(--size);
+            --color-front: #f472b6; 
+            --color-top: #fbcfe8; 
+            --color-side: #db2777; 
+        }
+        .block-hundred .face { background-color: var(--color-front); }
+        .block-hundred .top { background-color: var(--color-top); }
+        .block-hundred .right, .block-hundred .left, .block-hundred .bottom, .block-hundred .back { background-color: var(--color-side); }
+        
+        .block-hundred .face-texture {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            grid-template-rows: repeat(4, 1fr);
+            gap: 1px;
+            padding: 3px;
+        }
+        .block-hundred .face-texture > div {
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 1px;
+        }
+
+        .block-thousand-plus {
+            width: 90px;
+            height: 90px;
+            border-radius: 12px;
+            background: #a78bfa; 
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            color: #1e1b4b;
+            font-size: 1rem;
+            box-shadow: 0 0 12px rgba(167, 139, 250, 0.6);
+            transform-origin: center center;
+        }
+        
+        /* Loading Spinner */
+        .loader {
+            border: 4px solid #6366f133;
+            border-top: 4px solid #6366f1;
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* Input Glow */
+        .input-glow:focus-within {
+            box-shadow: 0 0 20px rgba(99, 102, 241, 0.3);
+            border-color: #6366f1;
+        }
+
+        .grid-blocks {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 16px; 
+            align-items: flex-end;
+            justify-content: center;
+            max-width: 100%;
+            perspective: 1500px; 
+            perspective-origin: center center;
+        }
+        
+        .notation-card {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 1rem;
+            background-color: #1e293b; /* slate-800 */
+            border: 1px solid #334155; /* slate-700 */
+            border-radius: 0.75rem;
+            margin-bottom: 0.75rem;
+        }
+        .notation-card-title {
+            font-weight: 600;
+            color: #93c5fd; /* blue-300 */
+            width: 100px;
+        }
+        .notation-card-value {
+            flex-grow: 1;
+            text-align: right;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 1rem;
+            color: #e2e8f0; /* slate-200 */
+            word-break: break-all;
+        }
+
+        .collapsible-content {
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .collapsible-content.open {
+            max-height: 2000px; /* Large enough to cover content */
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-start p-4 md:p-8">
+
+    <header class="w-full max-w-4xl flex justify-between items-center mb-8">
+        <div class="flex items-center gap-3">
+            <div class="bg-indigo-600 p-2 rounded-lg">
+                <i data-lucide="calculator" class="text-white w-6 h-6"></i>
+            </div>
+            <div>
+                <h1 class="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-indigo-400 to-cyan-400">Visual Calculator & Notation Analyzer</h1>
+                <p class="text-xs text-slate-400">Block-based arithmetic, equations & notation analysis</p>
+            </div>
+        </div>
+        <div class="hidden md:flex gap-4 text-sm text-slate-400">
+            <div class="flex items-center gap-1"><span class="w-5 h-5 bg-pink-400 rounded-md inline-block"></span> 100s</div>
+            <div class="flex items-center gap-1"><span class="w-4 h-4 bg-blue-400 rounded-md inline-block"></span> 10s</div>
+            <div class="flex items-center gap-1"><span class="w-3 h-3 bg-green-400 rounded-sm inline-block"></span> 1s</div>
+        </div>
+    </header>
+
+    <main class="w-full max-w-4xl space-y-6">
+        
+        <div class="bg-slate-800/50 backdrop-blur-md border border-slate-700 rounded-2xl p-6 shadow-xl">
+            <label for="expressionInput" class="block text-slate-400 text-sm mb-2 font-medium">Enter Expression or Equation (use 'x' for the variable)</label>
+            <div class="flex flex-col md:flex-row gap-4">
+                <div class="relative flex-grow input-glow rounded-xl transition-all duration-300">
+                    <input type="text" id="expressionInput" 
+                        class="w-full bg-slate-900 border-2 border-slate-700 text-white text-xl font-mono p-4 rounded-xl focus:outline-none placeholder-slate-600"
+                        placeholder="e.g. (12 + 4) * 2 or 2x + 10 = 30" autocomplete="off" value="(12 + 4) * 2">
+                </div>
+                <button id="analyzeButton" onclick="analyzeAndVisualize()" 
+                    class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-4 px-8 rounded-xl transition-colors duration-200 flex items-center justify-center gap-2 shadow-lg shadow-indigo-500/20 active:scale-95">
+                    Analyze Expression
+                </button>
+            </div>
+            <p class="text-slate-500 text-xs mt-3 ml-1">
+                <i data-lucide="info" class="w-3 h-3 inline mr-1"></i>
+                Supports: Arithmetic (+, -, *, /, ^ with BODMAS) or Linear Equations (Ax + B = C). Results are rounded to integers for block visualization.
+            </p>
+        </div>
+        
+        <div id="notationAnalyzer" class="bg-slate-800/50 backdrop-blur-md border border-slate-700 rounded-2xl shadow-xl">
+             <button onclick="toggleNotationView()" class="w-full p-4 flex justify-between items-center text-left hover:bg-slate-700/50 rounded-t-2xl">
+                <h2 class="text-xl font-bold text-cyan-400 flex items-center gap-3">
+                    <i data-lucide="scan" class="w-6 h-6"></i>
+                    Notation Analyzer
+                </h2>
+                <i id="notationToggleIcon" data-lucide="chevron-down" class="w-6 h-6 transition-transform duration-300"></i>
+            </button>
+            <div id="notationContent" class="collapsible-content">
+                <div class="p-6 pt-2">
+                    <p id="notationStatus" class="text-slate-400 text-sm mb-4">Enter a valid arithmetic expression to see its Infix, Prefix, and Postfix notations.</p>
+                    
+                    <div id="finalNotationResults" class="space-y-3">
+                        </div>
+                    
+                    <div class="mt-6 border-t border-slate-700 pt-4">
+                         <button onclick="toggleStepsView()" class="w-full p-2 flex justify-between items-center text-left hover:bg-slate-700/50 rounded-lg">
+                            <span class="text-md font-bold text-indigo-400 flex items-center gap-2">
+                                <i data-lucide="list-ordered" class="w-5 h-5"></i>
+                                Step-by-Step Conversion Trace (Infix to Postfix)
+                            </span>
+                            <i id="stepsToggleIcon" data-lucide="chevron-down" class="w-5 h-5 transition-transform duration-300"></i>
+                        </button>
+                        <div id="notationStepsContainer" class="collapsible-content">
+                            <div id="notationStepsContent" class="mt-2">
+                                </div>
+                        </div>
+                    </div>
+                    
+                    <div class="mt-6 border-t border-slate-700 pt-4">
+                         <button onclick="togglePrefixStepsView()" class="w-full p-2 flex justify-between items-center text-left hover:bg-slate-700/50 rounded-lg">
+                            <span class="text-md font-bold text-green-400 flex items-center gap-2">
+                                <i data-lucide="list-ordered" class="w-5 h-5"></i>
+                                Step-by-Step Conversion Trace (Infix to Prefix)
+                            </span>
+                            <i id="prefixStepsToggleIcon" data-lucide="chevron-down" class="w-5 h-5 transition-transform duration-300"></i>
+                        </button>
+                        <div id="prefixNotationStepsContainer" class="collapsible-content">
+                            <div id="prefixNotationStepsContent" class="mt-2">
+                                </div>
+                        </div>
+                    </div>
+                    
+                </div>
+            </div>
+        </div>
+
+        <div id="resultsArea" class="space-y-6 hidden">
+            </div>
+
+    </main>
+
+    <footer class="mt-auto py-6 text-slate-500 text-sm">
+        <p>&copy; 2023 VisualCalc Engine.</p>
+    </footer>
+
+    <script>
+        // Initialize Icons
+        lucide.createIcons();
+
+        // Constants
+        const MAX_BLOCKS_RENDER = 2000; 
+        const precedence = { '^': 3, '*': 2, '/': 2, '+': 1, '-': 1 }; 
+        const associativity = { '^': 'R', '*': 'L', '/': 'L', '+': 'L', '-': 'L' };
+
+        
+        // --- UTILITY FUNCTIONS ---
+        
+        /**
+         * Tokenizes the input string into numbers, operators, and parentheses.
+         */
+        function tokenize(expr) {
+            expr = expr.replace(/\s+/g, '');
+            const tokens = [];
+            
+            // Regex to match a number (including decimal) or a non-numeric character (^, +, -, *, /, (, ))
+            const regex = /(\d+\.?\d*)|([+\-*/()^])/g; 
+            let match;
+            
+            while ((match = regex.exec(expr)) !== null) {
+                if (match[1]) { // Matched a number
+                    tokens.push(parseFloat(match[1]));
+                } else if (match[2]) { // Matched an operator or parenthesis
+                    tokens.push(match[2]);
+                }
+            }
+            return tokens;
+        }
+
+        /**
+         * Converts an array of infix tokens into an array of postfix (RPN) tokens using Shunting-Yard,
+         * capturing the conversion steps.
+         * Returns an object { postfixTokens, steps }.
+         */
+        function infixToPostfix(tokens) {
+            const output = [];
+            const stack = [];
+            const steps = [];
+
+            const captureStep = (token, action) => {
+                steps.push({
+                    token: token,
+                    stack: [...stack].reverse(), // Reverse for visual top->bottom representation
+                    output: output.map(t => typeof t === 'number' ? t.toString() : t).join(' '),
+                    action: action
+                });
+            };
+
+            for (const token of tokens) {
+                if (typeof token === 'number') {
+                    output.push(token);
+                    captureStep(token, `Operand: Append ${token} directly to output.`, output.map(t => typeof t === 'number' ? t.toString() : t).join(' '));
+                } else if (token === '(') {
+                    stack.push(token);
+                    captureStep(token, `Opening Parenthesis: Push onto stack.`, output.map(t => typeof t === 'number' ? t.toString() : t).join(' '));
+                } else if (token === ')') {
+                    let popped = [];
+                    while (stack.length > 0 && stack[stack.length - 1] !== '(') {
+                        const op = stack.pop();
+                        output.push(op);
+                        popped.push(op);
+                    }
+                    if (stack.length === 0 || stack.pop() !== '(') {
+                        throw new Error("Mismatched parentheses in expression.");
+                    }
+                    const action = `Closing Parenthesis: Pop operators (${popped.join(', ') || 'none'}) until '(' is found. Discard '('.`;
+                    captureStep(token, action, output.map(t => typeof t === 'number' ? t.toString() : t).join(' '));
+                } else if (precedence[token]) { // Operator
+                    const op1 = token;
+                    let popped = [];
+                    let action = '';
+
+                    while (
+                        stack.length > 0 &&
+                        stack[stack.length - 1] !== '('
+                    ) {
+                        const op2 = stack[stack.length - 1];
+                        
+                        // Check for precedence and associativity
+                        const precOp1 = precedence[op1];
+                        const precOp2 = precedence[op2];
+                        const assocOp1 = associativity[op1];
+                        
+                        // Pop if: (Op2 has strictly higher precedence) OR (Op2 has equal precedence AND Op1 is Left-Associative)
+                        const isPop = precOp2 > precOp1 || (precOp2 === precOp1 && assocOp1 === 'L');
+                        
+                        if (isPop) {
+                            output.push(stack.pop());
+                            popped.push(op2);
+                        } else {
+                            break;
+                        }
+                    }
+                    
+                    if (popped.length > 0) {
+                        action += `Pop higher/equal precedence operators (${popped.join(', ')}) to output. `;
+                    } else {
+                        action += `Stack top has lower precedence or is '('. `;
+                    }
+                    
+                    stack.push(op1);
+                    action += `Push scanned operator (${op1}) onto stack.`;
+
+                    captureStep(token, action, output.map(t => typeof t === 'number' ? t.toString() : t).join(' '));
+                }
+            }
+
+            let poppedFinal = [];
+            while (stack.length > 0) {
+                const op = stack.pop();
+                if (op === '(' || op === ')') {
+                    throw new Error("Mismatched parentheses after processing.");
+                }
+                output.push(op);
+                poppedFinal.push(op);
+            }
+            
+            if (poppedFinal.length > 0) {
+                steps.push({
+                    token: '(End)',
+                    stack: [],
+                    output: output.map(t => typeof t === 'number' ? t.toString() : t).join(' '),
+                    action: `End of Expression: Pop all remaining operators (${poppedFinal.join(', ')}) to output.`
+                });
+            }
+
+
+            return { postfixTokens: output.map(t => typeof t === 'number' ? t.toString() : t), steps };
+        }
+        
+        // --- PREFIX STEP LOGIC START ---
+        /**
+         * Converts an array of infix tokens into an array of prefix (PN) tokens using a modified Shunting-Yard,
+         * capturing the conversion steps for UI display.
+         * Returns an object { prefixTokens, steps }.
+         */
+        function infixToPrefixWithSteps(tokens) {
+            // 1. Reverse the infix tokens and swap parentheses
+            const reversedInfix = [];
+            for (let i = tokens.length - 1; i >= 0; i--) {
+                const token = tokens[i];
+                if (token === '(') {
+                    reversedInfix.push(')');
+                } else if (token === ')') {
+                    reversedInfix.push('(');
+                } else {
+                    reversedInfix.push(token);
+                }
+            }
+            
+            const output = [];
+            const stack = [];
+            const steps = [];
+
+            const captureStep = (token, action) => {
+                steps.push({
+                    token: token,
+                    stack: [...stack].reverse(), // Reverse for visual top->bottom representation
+                    output: output.map(t => typeof t === 'number' ? t.toString() : t).join(' '),
+                    action: action
+                });
+            };
+            
+            // Process the reversed infix (Right-to-Left)
+            for (const token of reversedInfix) {
+                if (typeof token === 'number' || (!precedence[token] && token !== '(' && token !== ')')) {
+                    output.push(token);
+                    captureStep(token, `Operand: Append ${token} directly to intermediate output.`);
+                } else if (token === '(') {
+                    stack.push(token);
+                    captureStep(token, `Opening Parenthesis (Reversed to ')'): Push onto stack.`);
+                } else if (token === ')') {
+                    let popped = [];
+                    while (stack.length > 0 && stack[stack.length - 1] !== '(') {
+                        const op = stack.pop();
+                        output.push(op);
+                        popped.push(op);
+                    }
+                    if (stack.length === 0 || stack.pop() !== '(') {
+                        throw new Error("Mismatched parentheses in expression during prefix conversion.");
+                    }
+                    const action = `Closing Parenthesis (Reversed to '('): Pop operators (${popped.join(', ') || 'none'}) until '(' is found. Discard '('.`;
+                    captureStep(token, action);
+                } else if (precedence[token]) { // Operator
+                    const op1 = token;
+                    let popped = [];
+                    let action = '';
+
+                    while (
+                        stack.length > 0 &&
+                        stack[stack.length - 1] !== '('
+                    ) {
+                        const op2 = stack[stack.length - 1];
+                        
+                        const precOp1 = precedence[op1];
+                        const precOp2 = precedence[op2];
+                        const assocOp1 = associativity[op1];
+
+                        // Pop if Op2 has higher prec OR (equal prec AND Op1 is RIGHT-associative - simulating right-to-left scan for prefix)
+                        const isPop = precOp2 > precOp1 || (precOp2 === precOp1 && assocOp1 === 'R');
+
+                        if (isPop) {
+                            output.push(stack.pop());
+                            popped.push(op2);
+                        } else {
+                            break;
+                        }
+                    }
+                    
+                    if (popped.length > 0) {
+                        action += `Pop higher/equal precedence (R-assoc.) operators (${popped.join(', ')}) to output. `;
+                    } else {
+                        action += `Stack top has lower/equal precedence (L-assoc.) or is '('. `;
+                    }
+                    
+                    stack.push(op1);
+                    action += `Push scanned operator (${op1}) onto stack.`;
+
+                    captureStep(token, action);
+                }
+            }
+            
+            let poppedFinal = [];
+            while (stack.length > 0) {
+                const op = stack.pop();
+                if (op === '(' || op === ')') {
+                    throw new Error("Mismatched parentheses after prefix conversion.");
+                }
+                output.push(op);
+                poppedFinal.push(op);
+            }
+            
+            if (poppedFinal.length > 0) {
+                steps.push({
+                    token: '(End)',
+                    stack: [],
+                    output: output.map(t => typeof t === 'number' ? t.toString() : t).join(' '),
+                    action: `End of Expression: Pop all remaining operators (${poppedFinal.join(', ')}) to intermediate output.`
+                });
+            }
+
+            const finalPrefixTokens = output.reverse().map(t => typeof t === 'number' ? t.toString() : t);
+
+            // Final step to show the reversal
+             steps.push({
+                token: '(Final Reverse)',
+                stack: [],
+                output: finalPrefixTokens.join(' '),
+                action: `Reverse the intermediate output to get the final Prefix Notation.`
+            });
+
+            return { prefixTokens: finalPrefixTokens, steps };
+        }
+        
+        /**
+         * Renders the step-by-step trace of the Infix to Prefix conversion.
+         */
+        function renderPrefixNotationSteps(steps) {
+            const container = document.getElementById('prefixNotationStepsContent');
+            const toggleIcon = document.getElementById('prefixStepsToggleIcon');
+            container.innerHTML = '';
+            
+            if (steps.length <= 2) { 
+                container.innerHTML = `<p class="text-slate-500 italic mt-2">No steps recorded for this simple expression.</p>`;
+                toggleIcon.style.display = 'none';
+                return;
+            }
+            
+            toggleIcon.style.display = 'block';
+
+            const table = document.createElement('table');
+            table.className = 'w-full text-sm text-left text-slate-400 border-collapse';
+            table.innerHTML = `
+                <thead class="text-xs text-green-300 uppercase bg-slate-700/50">
+                    <tr>
+                        <th scope="col" class="px-3 py-2 text-center w-1/12">Step</th>
+                        <th scope="col" class="px-3 py-2 w-1/12">Token</th>
+                        <th scope="col" class="px-3 py-2 w-3/12">Stack (Top &rarr; Bottom)</th>
+                        <th scope="col" class="px-3 py-2 w-3/12">Output (Reversed)</th>
+                        <th scope="col" class="px-3 py-2 w-4/12">Action</th>
+                    </tr>
+                </thead>
+                <tbody id="prefixStepsBody"></tbody>
+            `;
+            
+            const tbody = table.querySelector('#prefixStepsBody');
+            
+            steps.forEach((step, index) => {
+                const tr = document.createElement('tr');
+                tr.className = `border-b border-slate-700 hover:bg-slate-700/50 ${index % 2 === 0 ? 'bg-slate-900/90' : 'bg-slate-900/70'}`;
+                
+                // FIX: Coerce step.token to String() before calling .includes() to avoid the error.
+                const tokenString = String(step.token);
+                
+                tr.innerHTML = `
+                    <td class="px-3 py-2 font-medium text-slate-300 text-center">${tokenString.includes('(') || tokenString.includes('End') || tokenString.includes('Reverse') ? '-' : index + 1}</td>
+                    <td class="px-3 py-2 font-mono text-cyan-300">${step.token}</td>
+                    <td class="px-3 py-2 font-mono text-orange-300">${step.stack.join(' ') || '(empty)'}</td>
+                    <td class="px-3 py-2 font-mono text-green-400 break-all">${step.output || '(empty)'}</td>
+                    <td class="px-3 py-2 text-xs text-slate-400">${step.action}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+            
+            const stepsDiv = document.createElement('div');
+            stepsDiv.className = 'mt-2 overflow-x-auto';
+            stepsDiv.appendChild(table);
+            container.appendChild(stepsDiv);
+        }
+
+        function togglePrefixStepsView() {
+            const content = document.getElementById('prefixNotationStepsContainer');
+            const icon = document.getElementById('prefixStepsToggleIcon');
+            if (content.classList.contains('open')) {
+                content.classList.remove('open');
+                icon.style.transform = 'rotate(0deg)';
+            } else {
+                content.classList.add('open');
+                icon.style.transform = 'rotate(180deg)';
+            }
+        }
+        // --- PREFIX STEP LOGIC END ---
+
+        /**
+         * Converts an array of infix tokens to an array of prefix (PN) tokens.
+         * NOTE: This simplified version is only used for the final result display.
+         * The version capturing steps (infixToPrefixWithSteps) is used for the trace.
+         */
+        function infixToPrefix(tokens) {
+            // 1. Reverse the infix tokens and swap parentheses
+            const reversedInfix = [];
+            for (let i = tokens.length - 1; i >= 0; i--) {
+                const token = tokens[i];
+                if (token === '(') {
+                    reversedInfix.push(')');
+                } else if (token === ')') {
+                    reversedInfix.push('(');
+                } else {
+                    reversedInfix.push(token);
+                }
+            }
+            
+            // 2. Apply a modified Shunting-Yard (treating operators as right-associative for the reversed scan)
+            const output = [];
+            const stack = [];
+            
+            for (const token of reversedInfix) {
+                if (typeof token === 'number' || !precedence[token] && token !== '(' && token !== ')') {
+                    output.push(token);
+                } else if (token === '(') {
+                    stack.push(token);
+                } else if (token === ')') {
+                    while (stack.length > 0 && stack[stack.length - 1] !== '(') {
+                        output.push(stack.pop());
+                    }
+                    if (stack.length === 0 || stack.pop() !== '(') {
+                        throw new Error("Mismatched parentheses in expression during prefix conversion.");
+                    }
+                } else if (precedence[token]) { // Operator
+                    const op1 = token;
+                    while (
+                        stack.length > 0 &&
+                        stack[stack.length - 1] !== '('
+                    ) {
+                        const op2 = stack[stack.length - 1];
+                        
+                        const precOp1 = precedence[op1];
+                        const precOp2 = precedence[op2];
+                        const assocOp1 = associativity[op1];
+
+                        // Pop if Op2 has higher prec OR (equal prec AND Op1 is RIGHT-associative - simulating right-to-left scan for prefix)
+                        const isPop = precOp2 > precOp1 || (precOp2 === precOp1 && assocOp1 === 'R');
+
+                        if (isPop) {
+                            output.push(stack.pop());
+                        } else {
+                            break;
+                        }
+                    }
+                    stack.push(op1);
+                }
+            }
+
+            while (stack.length > 0) {
+                const op = stack.pop();
+                if (op === '(' || op === ')') {
+                    throw new Error("Mismatched parentheses after prefix conversion.");
+                }
+                output.push(op);
+            }
+            
+            // 3. Reverse the final output to get Prefix notation
+            return output.reverse().map(t => typeof t === 'number' ? t.toString() : t);
+        }
+        
+        /**
+         * Renders the converted final notations (Infix, Prefix, Postfix) into the dedicated HTML section.
+         */
+        function renderFinalNotations(infixStr, prefixTokens, postfixTokens) {
+            const resultsDiv = document.getElementById('finalNotationResults'); 
+            resultsDiv.innerHTML = '';
+            
+            const notations = [
+                { title: 'Infix Notation', value: infixStr, color: 'text-indigo-300' },
+                { title: 'Prefix (Polish Notation)', value: prefixTokens.join(' '), color: 'text-green-300' },
+                { title: 'Postfix (Reverse Polish Notation)', value: postfixTokens.join(' '), color: 'text-red-300' }
+            ];
+
+            notations.forEach(notation => {
+                const card = document.createElement('div');
+                card.className = 'notation-card shadow-lg shadow-slate-900/50';
+                card.innerHTML = `
+                    <span class="notation-card-title">${notation.title}</span>
+                    <span class="notation-card-value ${notation.color}">${notation.value}</span>
+                `;
+                resultsDiv.appendChild(card);
+            });
+        }
+        
+        /**
+         * Renders the step-by-step trace of the Infix to Postfix conversion.
+         */
+        function renderNotationSteps(steps) {
+            const container = document.getElementById('notationStepsContent');
+            const toggleIcon = document.getElementById('stepsToggleIcon');
+            container.innerHTML = '';
+            
+            if (steps.length === 0 || steps.length === 1 && steps[0].token === '(End)') {
+                container.innerHTML = `<p class="text-slate-500 italic mt-2">No steps recorded for this simple expression (likely a single number).</p>`;
+                toggleIcon.style.display = 'none';
+                return;
+            }
+            
+            toggleIcon.style.display = 'block';
+
+            const table = document.createElement('table');
+            table.className = 'w-full text-sm text-left text-slate-400 border-collapse';
+            table.innerHTML = `
+                <thead class="text-xs text-indigo-300 uppercase bg-slate-700/50">
+                    <tr>
+                        <th scope="col" class="px-3 py-2 text-center w-1/12">Step</th>
+                        <th scope="col" class="px-3 py-2 w-1/12">Token</th>
+                        <th scope="col" class="px-3 py-2 w-3/12">Stack (Top &rarr; Bottom)</th>
+                        <th scope="col" class="px-3 py-2 w-3/12">Postfix Output</th>
+                        <th scope="col" class="px-3 py-2 w-4/12">Action</th>
+                    </tr>
+                </thead>
+                <tbody id="stepsBody"></tbody>
+            `;
+            
+            const tbody = table.querySelector('#stepsBody');
+            
+            steps.forEach((step, index) => {
+                const tr = document.createElement('tr');
+                tr.className = `border-b border-slate-700 hover:bg-slate-700/50 ${index % 2 === 0 ? 'bg-slate-900/90' : 'bg-slate-900/70'}`;
+                
+                tr.innerHTML = `
+                    <td class="px-3 py-2 font-medium text-slate-300 text-center">${step.token === '(End)' ? '-' : index + 1}</td>
+                    <td class="px-3 py-2 font-mono text-cyan-300">${step.token}</td>
+                    <td class="px-3 py-2 font-mono text-orange-300">${step.stack.join(' ') || '(empty)'}</td>
+                    <td class="px-3 py-2 font-mono text-green-400 break-all">${step.output || '(empty)'}</td>
+                    <td class="px-3 py-2 text-xs text-slate-400">${step.action}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+            
+            const stepsDiv = document.createElement('div');
+            stepsDiv.className = 'mt-2 overflow-x-auto';
+            stepsDiv.appendChild(table);
+            container.appendChild(stepsDiv);
+        }
+        
+        // --- VISUALIZATION FUNCTIONS (Omitted for brevity, assumed to be complete) ---
+        // ... (generateVisuals, createCube, createStepCard, createEquationStepCard are defined here)
+
+        /**
+         * Creates the 6 faces for a 3D cube.
+         */
+        function createCube(textureClass = null) {
+            const cube = document.createElement('div');
+            cube.className = 'cube'; 
+            
+            const faces = ['front', 'back', 'right', 'left', 'top', 'bottom'];
+            
+            faces.forEach(faceName => {
+                const face = document.createElement('div');
+                face.className = `face ${faceName}`;
+                
+                if (textureClass) {
+                    const texture = document.createElement('div');
+                    texture.className = 'face-texture ' + textureClass;
+                    const count = textureClass.includes('block-ten') ? 4 : (textureClass.includes('block-hundred') ? 16 : 0);
+                    for(let i=0; i<count; i++) {
+                        texture.appendChild(document.createElement('div'));
+                    }
+                    face.appendChild(texture);
+                }
+                
+                cube.appendChild(face);
+            });
+            
+            return cube;
+        }
+
+
+        /**
+         * Generates HTML for the visual blocks based on Face Value/Place Value
+         */
+        function generateVisuals(number, isResult = false) {
+            const container = document.createElement('div');
+            container.className = 'grid-blocks p-2 rounded-lg ' + (isResult ? 'bg-indigo-900/30 border border-indigo-500/30' : 'bg-slate-800');
+            
+            if (number > MAX_BLOCKS_RENDER) {
+                 const badge = document.createElement('div');
+                 badge.className = 'block-thousand-plus w-auto px-4';
+                 badge.textContent = `Val: ${number}`;
+                 container.appendChild(badge);
+                 return container;
+            }
+
+            if (number < 0) {
+                 const badge = document.createElement('div');
+                 badge.className = 'text-red-400 font-bold';
+                 badge.textContent = `Negative Value: ${number}`;
+                 container.appendChild(badge);
+                 return container;
+            }
+
+            let thousands = Math.floor(number / 1000);
+            let hundreds = Math.floor((number % 1000) / 100);
+            let remainder = number % 100;
+            let tens = Math.floor(remainder / 10);
+            let ones = remainder % 10;
+
+            let delay = 0;
+
+            for(let i=0; i<thousands; i++) {
+                const el = document.createElement('div');
+                el.className = 'block-thousand-plus block-anim';
+                el.style.animationDelay = `${delay}s`;
+                el.textContent = `1000+`;
+                container.appendChild(el);
+                delay += 0.05;
+            }
+
+            for(let i=0; i<hundreds; i++) {
+                const wrapper = document.createElement('div');
+                wrapper.className = 'block-hundred cube-wrapper block-anim';
+                wrapper.style.animationDelay = `${delay}s`;
+                wrapper.appendChild(createCube('block-hundred'));
+                container.appendChild(wrapper);
+                delay += 0.05;
+            }
+
+            for(let i=0; i<tens; i++) {
+                const wrapper = document.createElement('div');
+                wrapper.className = 'block-ten cube-wrapper block-anim';
+                wrapper.style.animationDelay = `${delay}s`;
+                wrapper.appendChild(createCube('block-ten'));
+                container.appendChild(wrapper);
+                delay += 0.05;
+            }
+
+            for(let i=0; i<ones; i++) {
+                const wrapper = document.createElement('div');
+                wrapper.className = 'block-unit cube-wrapper block-anim';
+                wrapper.style.animationDelay = `${delay}s`;
+                wrapper.appendChild(createCube());
+                container.appendChild(wrapper);
+                delay += 0.05;
+            }
+
+            if (number === 0) {
+                const empty = document.createElement('span');
+                empty.className = 'text-slate-600 text-xs italic';
+                empty.innerText = '(Zero)';
+                container.appendChild(empty);
+            }
+
+            return container;
+        }
+
+        function createStepCard(step, stepNum, isFinal) {
+             const card = document.createElement('div');
+            card.className = `step-container bg-slate-900 border ${isFinal ? 'border-indigo-500 shadow-indigo-500/10' : 'border-slate-800'} rounded-2xl p-6 shadow-lg`;
+
+            const header = document.createElement('div');
+            header.className = 'flex justify-between items-center mb-4 pb-2 border-b border-slate-800';
+            header.innerHTML = `
+                <span class="text-xs font-bold tracking-wider text-slate-500 uppercase">Step ${stepNum || 'Final'}</span>
+                <span class="font-mono text-lg text-slate-200 bg-slate-800 px-3 py-1 rounded">${step.equationState || step.result}</span>
+            `;
+            card.appendChild(header);
+
+            const visualsContainer = document.createElement('div');
+            visualsContainer.className = 'flex flex-col md:flex-row items-center gap-4 md:gap-8 justify-center min-h-[100px]';
+
+            if (step.operator) {
+                const leftVis = generateVisuals(step.left);
+                const rightVis = generateVisuals(step.right);
+                
+                const leftWrapper = document.createElement('div');
+                leftWrapper.className = 'flex flex-col items-center gap-2';
+                leftWrapper.innerHTML = `<span class="text-slate-400 font-mono text-sm">${step.left}</span>`;
+                leftWrapper.appendChild(leftVis);
+
+                const opDiv = document.createElement('div');
+                opDiv.className = 'text-2xl font-bold text-indigo-400 bg-slate-800 w-10 h-10 flex items-center justify-center rounded-full';
+                opDiv.innerText = step.operator;
+                
+                const rightWrapper = document.createElement('div');
+                rightWrapper.className = 'flex flex-col items-center gap-2';
+                rightWrapper.innerHTML = `<span class="text-slate-400 font-mono text-sm">${step.right}</span>`;
+                rightWrapper.appendChild(rightVis);
+
+                const arrow = document.createElement('div');
+                arrow.innerHTML = `<i data-lucide="arrow-right" class="text-slate-600"></i>`;
+
+                const resultVis = generateVisuals(step.result, true);
+                const resWrapper = document.createElement('div');
+                resWrapper.className = 'flex flex-col items-center gap-2';
+                resWrapper.innerHTML = `<span class="text-indigo-300 font-mono font-bold text-sm">Result: ${step.result}</span>`;
+                resWrapper.appendChild(resultVis);
+
+                visualsContainer.appendChild(leftWrapper);
+                visualsContainer.appendChild(opDiv);
+                visualsContainer.appendChild(rightWrapper);
+                visualsContainer.appendChild(arrow);
+                visualsContainer.appendChild(resWrapper);
+            } else {
+                const resultVis = generateVisuals(step.result, true);
+                const resWrapper = document.createElement('div');
+                resWrapper.className = 'flex flex-col items-center gap-2 w-full';
+                resWrapper.innerHTML = `<span class="text-indigo-300 font-mono font-bold text-2xl">${step.result}</span>`;
+                resWrapper.appendChild(resultVis);
+                visualsContainer.appendChild(resWrapper);
+            }
+
+            card.appendChild(visualsContainer);
+            
+            if(step.operator) {
+                const expl = document.createElement('p');
+                expl.className = 'mt-4 text-center text-sm text-slate-500';
+                
+                let action = '';
+                if(step.operator === '+') action = 'Combining blocks';
+                if(step.operator === '-') action = 'Removing blocks';
+                if(step.operator === '*') action = 'Repeating blocks groups';
+                if(step.operator === '/') action = 'Grouping blocks into sets';
+                if(step.operator === '^') action = 'Exponentiation (Repeated multiplication of groups)';
+
+
+                expl.innerHTML = `${action}: <span class="text-slate-300">${step.left} ${step.operator} ${step.right}</span> becomes <span class="text-indigo-400 font-bold">${step.result}</span>`;
+                card.appendChild(expl);
+            }
+
+            return card;
+        }
+
+        function createEquationStepCard(steps, finalResult) {
+            const card = document.createElement('div');
+            card.className = `step-container bg-slate-900 border border-indigo-500 shadow-indigo-500/10 rounded-2xl p-6 shadow-lg space-y-4`;
+
+            const header = document.createElement('div');
+            header.className = 'flex justify-between items-center mb-4 pb-2 border-b border-indigo-700';
+            header.innerHTML = `
+                <span class="text-xs font-bold tracking-wider text-indigo-400 uppercase">Equation Solving Steps</span>
+                <span class="font-mono text-xl text-indigo-200 bg-slate-800 px-3 py-1 rounded">x = ${finalResult}</span>
+            `;
+            card.appendChild(header);
+
+            const ul = document.createElement('ul');
+            ul.className = 'list-disc list-inside space-y-2 text-slate-300 ml-4';
+
+            steps.forEach(step => {
+                const li = document.createElement('li');
+                li.className = 'font-mono text-sm';
+                li.textContent = step;
+                ul.appendChild(li);
+            });
+
+            card.appendChild(ul);
+            return card;
+        }
+
+        // --- CALCULATION LOGIC (Updated to use tokenize) ---
+        
+        /**
+         * Parses and calculates the expression step-by-step, enforcing BODMAS.
+         */
+        function parseExpression(expr) {
+            const tokens = tokenize(expr);
+
+            if (tokens.length === 0) {
+                throw new Error("The expression cannot be empty.");
+            }
+            
+            let currentTokens = [...tokens];
+            const steps = [];
+
+            while (currentTokens.length > 1) {
+                let bestOpIndex = -1;
+                let maxPrec = -1;
+                
+                let start = 0;
+                let end = currentTokens.length - 1;
+                let openParen = -1;
+                let closeParen = -1;
+                let parenCounter = 0;
+
+                for (let i = 0; i < currentTokens.length; i++) {
+                    if (currentTokens[i] === '(') {
+                        if (openParen === -1) openParen = i;
+                        parenCounter++;
+                    }
+                    if (currentTokens[i] === ')') {
+                        parenCounter--;
+                        if (openParen !== -1 && parenCounter === 0) {
+                            closeParen = i;
+                            break;
+                        }
+                    }
+                }
+                
+                if (openParen !== -1 && closeParen !== -1) {
+                    start = openParen + 1;
+                    end = closeParen - 1;
+                } else if (openParen !== -1 || closeParen !== -1) {
+                    throw new Error("Mismatched parentheses. Check your bracket balance.");
+                }
+
+                for (let i = start; i <= end; i++) {
+                    const token = currentTokens[i];
+                    if (typeof token === 'string' && precedence[token]) {
+                        if (precedence[token] > maxPrec) {
+                            maxPrec = precedence[token];
+                            bestOpIndex = i;
+                        } else if (precedence[token] === maxPrec) {
+                            // Left associativity for equal precedence (BODMAS rule)
+                            bestOpIndex = i;
+                        }
+                    }
+                }
+                
+                if (bestOpIndex === -1) {
+                    if (openParen === -1) break; 
+                    
+                    if (openParen !== -1) {
+                         if (closeParen === openParen + 2 && typeof currentTokens[openParen + 1] === 'number') {
+                             currentTokens.splice(closeParen, 1); 
+                             currentTokens.splice(openParen, 1); 
+                             
+                             if(currentTokens.length === 1 && typeof currentTokens[0] === 'number') break;
+                             continue; 
+                         } else {
+                            throw new Error("Syntax error inside parentheses.");
+                         }
+                    }
+                    
+                    break; 
+                }
+                
+                const left = currentTokens[bestOpIndex - 1];
+                const operator = currentTokens[bestOpIndex];
+                const right = currentTokens[bestOpIndex + 1];
+
+                if (typeof left !== 'number' || typeof right !== 'number') {
+                    throw new Error(`Syntax error: Missing operand near operator '${operator}'.`);
+                }
+
+                let result;
+                if (operator === '+') result = left + right;
+                if (operator === '-') result = left - right;
+                if (operator === '*') result = left * right;
+                if (operator === '/') {
+                    if (right === 0) throw new Error("Division by zero");
+                    result = Math.floor(left / right);
+                }
+                if (operator === '^') {
+                    result = Math.pow(left, right);
+                }
+
+                steps.push({
+                    left: left,
+                    operator: operator,
+                    right: right,
+                    result: result,
+                    equationState: currentTokens.join(' ')
+                });
+
+                currentTokens.splice(bestOpIndex - 1, 3, result);
+            }
+
+            return { finalResult: currentTokens[0], steps };
+        }
+
+        /**
+         * Parses and solves a basic linear equation of the form Ax + B = C.
+         */
+        function solveLinearEquation(expr) {
+            expr = expr.replace(/\s+/g, ''); 
+            const parts = expr.split('=');
+            if (parts.length !== 2) {
+                throw new Error("Equation must contain exactly one '=' sign.");
+            }
+
+            let left = parts[0];
+            let right = parts[1];
+            
+            let C; 
+            let steps = [];
+
+            try {
+                 C = parseExpression(right).finalResult;
+            } catch (e) {
+                C = parseFloat(right);
+                if (isNaN(C)) {
+                    throw new Error("The right side of the equation is too complex or invalid.");
+                }
+            }
+            steps.push(`Start Equation: ${expr}`);
+            
+            let A = 0; 
+            let B = 0; 
+
+            const terms = left.match(/([+-]?\d*x?)|([+-]?\d+\.?\d*)/g).filter(t => t.trim() !== '' && t !== null);
+            
+            if (terms.length === 0) {
+                throw new Error("Invalid left side of the equation.");
+            }
+            
+            terms.forEach(term => {
+                if (term.includes('x')) {
+                    const coeff = term.replace('x', '') || (term === 'x' ? '1' : (term === '-x' ? '-1' : '1'));
+                    A += parseFloat(coeff);
+                } else {
+                    B += parseFloat(term);
+                }
+            });
+
+            if (A === 0) {
+                if (B === C) {
+                    return { finalResult: "Infinite Solutions", steps: [...steps, `The constants simplify to ${B} = ${C}, indicating infinite solutions.`] };
+                } else {
+                    return { finalResult: "No Solution", steps: [...steps, `The constants simplify to ${B} = ${C}, indicating no solution.`] };
+                }
+            }
+            
+            let B_abs = Math.abs(B);
+            let B_operation = B >= 0 ? 'subtract' : 'add';
+            let C_after_B = C - B;
+            
+            steps.push(`Step 1: ${B_operation} ${B_abs} from both sides to isolate the 'x' term. (${A}x = ${C_after_B})`);
+            
+            let x_result = C_after_B / A;
+            
+            steps.push(`Step 2: Divide both sides by the coefficient of x (${A}). (x = ${C_after_B} / ${A})`);
+            
+            if (x_result % 1 !== 0 || x_result < 0) {
+                return { 
+                    finalResult: x_result.toFixed(2), 
+                    steps: [...steps, `Final Answer: x = ${x_result.toFixed(2)} (Only positive integers can be visualized with blocks.)`] 
+                };
+            }
+
+            steps.push(`Step 3: Calculate the final result. (x = ${x_result})`);
+
+            return { finalResult: x_result, steps };
+        }
+
+        // --- MAIN CONTROL FLOW ---
+
+        function toggleNotationView() {
+            const content = document.getElementById('notationContent');
+            const icon = document.getElementById('notationToggleIcon');
+            if (content.classList.contains('open')) {
+                content.classList.remove('open');
+                icon.style.transform = 'rotate(0deg)';
+            } else {
+                content.classList.add('open');
+                icon.style.transform = 'rotate(180deg)';
+            }
+        }
+        
+        function toggleStepsView() {
+            const content = document.getElementById('notationStepsContainer');
+            const icon = document.getElementById('stepsToggleIcon');
+            if (content.classList.contains('open')) {
+                content.classList.remove('open');
+                icon.style.transform = 'rotate(0deg)';
+            } else {
+                content.classList.add('open');
+                icon.style.transform = 'rotate(180deg)';
+            }
+        }
+
+        async function analyzeAndVisualize() {
+            const expr = document.getElementById('expressionInput').value;
+            const resultsArea = document.getElementById('resultsArea');
+            const notationStatus = document.getElementById('notationStatus');
+            const notationStepsContainer = document.getElementById('notationStepsContent');
+            const prefixNotationStepsContainer = document.getElementById('prefixNotationStepsContent'); // Added prefix container
+            
+            resultsArea.innerHTML = '';
+            resultsArea.classList.remove('hidden');
+            notationStepsContainer.innerHTML = '';
+            prefixNotationStepsContainer.innerHTML = ''; // Clear prefix steps
+            document.getElementById('finalNotationResults').innerHTML = '';
+            notationStatus.textContent = "Analyzing expression...";
+            
+            setLoading(true);
+            await new Promise(resolve => setTimeout(resolve, 50)); 
+            
+            try {
+                const isEquation = expr.includes('=') || expr.includes('x');
+                
+                if (isEquation) {
+                    // === EQUATION SOLVING MODE ===
+                    const equationResults = solveLinearEquation(expr);
+                    const finalResult = equationResults.finalResult;
+                    const steps = equationResults.steps;
+                    
+                    const equationCard = createEquationStepCard(steps, finalResult);
+                    resultsArea.appendChild(equationCard);
+                    
+                    if (typeof finalResult === 'number' && finalResult >= 0 && finalResult % 1 === 0) {
+                         const visualResultCard = createStepCard({
+                            equationState: `x = ${finalResult}`, 
+                            left: finalResult, 
+                            operator: null, 
+                            right: null, 
+                            result: finalResult
+                        }, 0, true);
+                        
+                        const resultTitle = document.createElement('h2');
+                        resultTitle.className = 'text-xl font-bold mt-8 text-indigo-400 border-b border-indigo-700/50 pb-2';
+                        resultTitle.textContent = 'Visualizing the Solution (x value)';
+                        resultsArea.appendChild(resultTitle);
+                        
+                        resultsArea.appendChild(visualResultCard);
+                    }
+                    
+                    notationStatus.textContent = "Notation analysis (step-by-step) is for arithmetic expressions only.";
+                    document.getElementById('notationContent').classList.add('open');
+                    document.getElementById('notationToggleIcon').style.transform = 'rotate(180deg)';
+
+
+                } else {
+                    // === ARITHMETIC CALCULATION & NOTATION MODE ===
+                    const tokens = tokenize(expr);
+                    const { postfixTokens, steps: notationSteps } = infixToPostfix(tokens);
+                    // UPDATED: Use infixToPrefixWithSteps to get both result and steps for the UI
+                    const { prefixTokens, steps: prefixNotationSteps } = infixToPrefixWithSteps(tokens); 
+                    
+                    // 1. RENDER FINAL NOTATIONS
+                    renderFinalNotations(expr, prefixTokens, postfixTokens);
+                    notationStatus.textContent = "Notations successfully generated. See conversion steps below.";
+
+                    // 2. RENDER STEP-BY-STEP NOTATION CONVERSION
+                    renderNotationSteps(notationSteps); // Renders Postfix Steps
+                    renderPrefixNotationSteps(prefixNotationSteps); // Renders Prefix Steps
+                    
+                    // Open the analyzer section automatically
+                    document.getElementById('notationContent').classList.add('open');
+                    document.getElementById('notationToggleIcon').style.transform = 'rotate(180deg)';
+
+                    // 3. RENDER STEP-BY-STEP VISUALIZATION (Calculation)
+                    const arithmeticResults = parseExpression(expr);
+                    const steps = arithmeticResults.steps;
+
+                    if(steps.length > 0) {
+                        const resultTitle = document.createElement('h2');
+                        resultTitle.className = 'text-xl font-bold mt-8 text-indigo-400 border-b border-indigo-700/50 pb-2';
+                        resultTitle.textContent = 'Block Calculation Steps';
+                        resultsArea.appendChild(resultTitle);
+                        
+                        steps.forEach((step, index) => {
+                            setTimeout(() => {
+                                const stepCard = createStepCard(step, index + 1, index === steps.length - 1);
+                                resultsArea.appendChild(stepCard);
+                                stepCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                lucide.createIcons();
+                            }, index * 800);
+                        });
+                    } else if (tokens.length === 1 && typeof tokens[0] === 'number') {
+                         const stepDiv = createStepCard({
+                            equationState: expr, 
+                            left: tokens[0], 
+                            operator: null, 
+                            right: null, 
+                            result: tokens[0]
+                        }, 0, true);
+                        resultsArea.appendChild(stepDiv);
+                    }
+                }
+                
+                lucide.createIcons();
+
+            } catch (e) {
+                resultsArea.innerHTML = `
+                    <div class="bg-red-900/20 border border-red-500/50 p-4 rounded-xl text-red-200 flex items-center gap-3">
+                        <i data-lucide="alert-triangle"></i>
+                        <span>Error: ${e.message}</span>
+                    </div>
+                `;
+                notationStatus.textContent = `Error during analysis: ${e.message}`;
+                document.getElementById('finalNotationResults').innerHTML = '';
+                notationStepsContainer.innerHTML = '';
+                prefixNotationStepsContainer.innerHTML = '';
+            } finally {
+                setLoading(false);
+            }
+        }
+
+        function setLoading(isLoading) {
+            const button = document.getElementById('analyzeButton');
+
+            if (isLoading) {
+                button.disabled = true;
+                button.innerHTML = '<div class="loader mr-2"></div> Calculating...';
+            } else {
+                button.disabled = false;
+                button.innerHTML = 'Analyze Expression';
+            }
+            lucide.createIcons();
+        }
+
+        // Allow Enter key
+        document.getElementById('expressionInput').addEventListener('keypress', function (e) {
+            if (e.key === 'Enter') {
+                analyzeAndVisualize();
+            }
+        });
+    </script>
+</body>
+</html>
